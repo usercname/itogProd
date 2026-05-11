@@ -292,3 +292,5 @@ time_decay_i = 1 / (1 + days_since_review / 180)
 
 ```http
 GET /api/v1/companies/:id/summary
+#   f i n a l _ p r o j e c t _ e s o f t  
+ 
