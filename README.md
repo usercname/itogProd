@@ -59,69 +59,7 @@
 
 ## 🗄️ 4. ER-диаграмма базы данных
 
-```mermaid
-erDiagram
-    USERS ||--o{ REVIEWS : writes
-    USERS ||--o{ VERIFICATION_REQUESTS : submits
-    USERS ||--o{ SOCIAL_CONFIRMATIONS : confirms
-    COMPANIES ||--o{ REVIEWS : receives
-    COMPANIES ||--o{ HOUSES : manages
-    COMPANIES ||--o{ FLAG_REPORTS : submits
-    HOUSES ||--o{ REVIEWS : located_at
-    HOUSES ||--o{ VERIFICATION_REQUESTS : address_for
-    VERIFICATION_REQUESTS ||--o{ SOCIAL_CONFIRMATIONS : requires
-    REVIEWS ||--o{ FLAG_REPORTS : flagged_in
-
-    USERS {
-        uuid id
-        string email
-        string role
-        string verified_level
-        string status
-    }
-    COMPANIES {
-        uuid id
-        string name
-        string inn
-        string coverage_houses
-    }
-    HOUSES {
-        uuid id
-        uuid fias_guid
-        string address_full
-        decimal geo_lat
-        decimal geo_lon
-        uuid company_id
-    }
-    VERIFICATION_REQUESTS {
-        uuid id
-        uuid user_id
-        uuid house_id
-        string applicant_type
-        string target_level
-        string status
-    }
-    SOCIAL_CONFIRMATIONS {
-        uuid id
-        uuid verification_request_id
-        uuid confirmed_by_user_id
-    }
-    REVIEWS {
-        uuid id
-        uuid user_id
-        uuid company_id
-        int rating
-        string status
-        timestamp quarantined_until
-    }
-    FLAG_REPORTS {
-        uuid id
-        uuid review_id
-        uuid reporter_id
-        string reason
-        string status
-    }
-```
+<img width="2102" height="923" alt="erDiagramm" src="https://github.com/user-attachments/assets/5980697f-93e4-4514-9379-9e384a5b81bc" />
 
 ---
 
@@ -144,6 +82,8 @@ graph LR
     class B server;
     class C db;
     class D,E ext;
+    
+    linkStyle default stroke:#888888,stroke-width:2px
 ```
 
 ---
@@ -182,28 +122,29 @@ stateDiagram-v2
 gantt
     title HouseScore Reviews Roadmap
     dateFormat  YYYY-MM-DD
+    axisFormat  %Y-%m-%d
     
-    section Проектирование
-    Точка 1: Идея и план       :done,    t1, 2026-08-05, 14d
-    Точка 2: Архитектура       :active,  t2, after t1, 7d
+    section Design
+    Point 1 Idea and Plan       :done,    t1, 2026-05-12, 14d
+    Point 2 Architecture        :active,  t2, after t1, 7d
     
-    section Фронтенд
-    Роутинг и Layout          :         t3, after t2, 7d
-    Формы верификации         :         t4, after t3, 7d
-    Отзывы и профили          :         t5, after t4, 7d
+    section Frontend
+    Routing and Layout          :         t3, after t2, 7d
+    Verification Forms          :         t4, after t3, 7d
+    Reviews and Profiles        :         t5, after t4, 7d
     
-    section Бэкенд
-    Auth и CRUD               :         t6, after t2, 7d
-    Верификация логика        :         t7, after t6, 7d
-    Рейтинг и API             :         t8, after t7, 7d
+    section Backend
+    Auth and CRUD               :         t6, after t2, 7d
+    Verification Logic          :         t7, after t6, 7d
+    Rating and API              :         t8, after t7, 7d
     
-    section Интеграции
-    DaData + HouseScore       :         t9, after t8, 7d
-    Public API + Swagger      :         t10, after t9, 7d
+    section Integrations
+    DaData and HouseScore       :         t9, after t8, 7d
+    Public API and Swagger      :         t10, after t9, 7d
     
-    section Финал
-    Тесты и документация      :         t11, after t10, 7d
-    Подготовка к защите       :         t12, after t11, 7d
+    section Final
+    Tests and Docs              :         t11, after t10, 7d
+    Defense Prep                :         t12, after t11, 7d
 ```
 
 ---
