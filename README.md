@@ -1,6 +1,6 @@
 # README: HouseScore Reviews (Верифицированный отзовик по работе УК)
 
->  **Стек:** `React + Vite` (Frontend) • `Node.js 18+` (Backend, нативный `fetch`, `Fastify`/`Hono`) • `PostgreSQL + pgAdmin` (DB) • `DaData + HouseScore API` (Внешние данные)
+>  **Стек:** `React + Vite` (Frontend) • `Node.js 18+` (Backend `fetch`, `Fastify`) • `PostgreSQL + pgAdmin` (DB) • `DaData + HouseScore API` (Внешние данные)
 
 ## Техническая архитектура (без лишних зависимостей)
 | Компонент | Технология | Почему выбрано |
@@ -48,14 +48,14 @@
 
 >  **HouseScore + DaData в БД:** При вводе адреса DaData нормализует строку → бэкенд запрашивает HouseScore → ответ кэшируется в `houses` и связывается с `companies`. Повторные запросы на тот же `fias_guid` не тратят лимиты API. Взаимодействие с УК происходит только через `flag_reports` (жалобы на отзывы) и редактирование профиля `companies`, без лишних промежуточных таблиц.
 ___
-##  ER-диаграмма базы данных
+## 🗄️ ER-диаграмма базы данных
 
 ```mermaid
 erDiagram
     USERS ||--o{ REVIEWS : writes
     USERS ||--o{ VERIFICATION_REQUESTS : submits
-    USERS ||--o{ SOCIAL_CONFIRMATIONS : confirms_as_neighbor
-    USERS ||--o{ NEWS_POSTS : publishes_as_admin
+    USERS ||--o{ SOCIAL_CONFIRMATIONS : confirms
+    USERS ||--o{ NEWS_POSTS : publishes
     
     COMPANIES ||--o{ REVIEWS : receives
     COMPANIES ||--o{ HOUSES : manages
@@ -69,104 +69,176 @@ erDiagram
     REVIEWS ||--o{ FLAG_REPORTS : flagged_in
 
     USERS {
-        uuid id PK
-        string email UK
-        string password_hash
-        string role "user/admin"
-        string verified_level "L1/L2/L3/null"
-        string status "active/banned/pending"
-        int confirmations_this_month
-        date last_confirmation_reset
+        uuid id
+        string email
+        string role
+        string verified_level
+        string status
         timestamp created_at
         timestamp updated_at
     }
 
     COMPANIES {
-        uuid id PK
+        uuid id
         string name
-        string inn UK
-        string ogrn
-        string contact_email
-        string contact_phone
-        jsonb coverage_houses
-        boolean is_verified
-        timestamp last_synced_at
+        string inn
+        string coverage_houses
         timestamp created_at
         timestamp updated_at
     }
 
     HOUSES {
-        uuid id PK
-        uuid fias_guid UK
+        uuid id
+        uuid fias_guid
         string address_full
-        string address_normalized
         decimal geo_lat
         decimal geo_lon
-        uuid company_id FK
+        uuid company_id
         timestamp created_at
         timestamp updated_at
     }
 
     VERIFICATION_REQUESTS {
-        uuid id PK
-        uuid user_id FK
-        uuid house_id FK
-        string applicant_type "owner/tenant_official/tenant_informal"
-        string target_level "L1/L2/L3"
-        string status "pending/approved/rejected"
-        string approved_level "L1/L2/L3/null"
-        uuid moderator_id FK
-        text moderator_comment
+        uuid id
+        uuid user_id
+        uuid house_id
+        string applicant_type
+        string target_level
+        string status
+        uuid moderator_id
         timestamp created_at
         timestamp updated_at
     }
 
     SOCIAL_CONFIRMATIONS {
-        uuid id PK
-        uuid verification_request_id FK
-        uuid confirmed_by_user_id FK
-        string confirmation_type "landlord/neighbor"
+        uuid id
+        uuid verification_request_id
+        uuid confirmed_by_user_id
         timestamp created_at
     }
 
     REVIEWS {
-        uuid id PK
-        uuid user_id FK
-        uuid company_id FK
-        uuid house_id FK
+        uuid id
+        uuid user_id
+        uuid company_id
+        uuid house_id
         string title
-        text text
-        int rating "1-10"
-        string status "published/quarantined/archived"
-        string content_hash
-        boolean is_flagged
+        string content
+        int rating
+        string status
         timestamp quarantined_until
         timestamp created_at
         timestamp updated_at
     }
 
     FLAG_REPORTS {
-        uuid id PK
-        uuid review_id FK
-        uuid reporter_id FK "company"
-        text reason
-        string status "pending/resolved/rejected"
-        text company_response
-        text admin_resolution
+        uuid id
+        uuid review_id
+        uuid reporter_id
+        string reason
+        string status
+        string admin_resolution
         timestamp created_at
         timestamp updated_at
     }
 
     NEWS_POSTS {
-        uuid id PK
-        uuid admin_id FK
+        uuid id
+        uuid admin_id
         string title
-        text body
+        string body
         boolean is_pinned
         timestamp published_at
         timestamp created_at
     }
+```
 
+---
+## 🏗️ Архитектура системы
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryTextColor': '#000000', 'edgeLabelBackground':'#ffffff' }}}%%
+graph LR
+    A[🖥️ Frontend<br/>React + Vite + TS] -->|REST/JSON| B[⚙️ Backend<br/>Node.js + Fastify]
+    B -->|SQL| C[(💾 PostgreSQL<br/>pgAdmin)]
+    B -->|Fetch| D[🌐 DaData API]
+    B -->|Fetch| E[🌐 HouseScore API]
+    B -->|SMTP| F[📧 Email Service]
+    
+    classDef client fill:#e1f5ff,stroke:#0066cc,stroke-width:2px;
+    classDef server fill:#fff4e1,stroke:#cc6600,stroke-width:2px;
+    classDef db fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef ext fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px;
+    
+    class A client;
+    class B server;
+    class C db;
+    class D,E,F ext;
+    linkStyle default stroke:#ffffff,stroke-width:2px;
+```
+---
+## 🔄 Статусная модель жалобы на отзыв (Flag Report)
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    
+    [*] --> PUBLISHED: Создан
+    PUBLISHED --> FLAGGED: Жалоба
+    FLAGGED --> UNDER_REVIEW: В работу
+    UNDER_REVIEW --> DELETED: Нарушение
+    UNDER_REVIEW --> RESTORED: Чисто
+    UNDER_REVIEW --> ARCHIVED: Спорно
+    DELETED --> [*]
+    RESTORED --> PUBLISHED
+    ARCHIVED --> [*]
+    
+    classDef published fill:#d4edda,stroke:#155724,stroke-width:2px,color:#000
+    classDef flagged fill:#fff3cd,stroke:#856404,stroke-width:2px,color:#000
+    classDef review fill:#d1ecf1,stroke:#0c5460,stroke-width:2px,color:#000
+    classDef deleted fill:#f8d7da,stroke:#721c24,stroke-width:2px,color:#000
+    classDef restored fill:#d4edda,stroke:#155724,stroke-width:2px,color:#000
+    classDef archived fill:#e2e3e5,stroke:#383d41,stroke-width:2px,color:#000
+    
+    class PUBLISHED published
+    class FLAGGED flagged
+    class UNDER_REVIEW review
+    class DELETED deleted
+    class RESTORED restored
+    class ARCHIVED archived
+
+```
+---
+## 🗺️ План действий
+
+```mermaid
+gantt
+    title HouseScore Reviews Roadmap
+    dateFormat  YYYY-MM-DD
+    
+    section Проектирование
+    Точка 1 Идея и план       :done,    t1, 2026-08-05, 14d
+    Точка 2 Архитектура       :active,  t2, after t1, 7d
+    
+    section Фронтенд
+    Роутинг и Layout          :         t3, after t2, 7d
+    Формы верификации         :         t4, after t3, 7d
+    Отзывы и профили          :         t5, after t4, 7d
+    
+    section Бэкенд
+    Auth и CRUD               :         t6, after t2, 7d
+    Верификация логика        :         t7, after t6, 7d
+    Рейтинг и API             :         t8, after t7, 7d
+    
+    section Интеграции
+    DaData HouseScore         :         t9, after t8, 7d
+    Public API Swagger        :         t10, after t9, 7d
+    
+    section Финал
+    Тесты и документация      :         t11, after t10, 7d
+    Подготовка к защите       :         t12, after t11, 7d
+```
+---
 ## 4. Поток привязки адреса к УК (HouseScore + DaData)
 1. Пользователь вводит адрес на фронтенде
 2. Backend вызывает DaData `/suggest` для автодополнения
@@ -190,7 +262,7 @@ time_decay_i = 1 / (1 + days_since_review / 180)
 - При успешном оспаривании вес → `0`, отзыв архивируется
 - Результат вычисляется на бэкенде, кэшируется в PostgreSQL, отдаётся по API
 ##  6. Роли и защита от фрода
-В системе ровно 4 роли: `guest`, `user`, `company`, `admin`. Никаких промежуточных статусов.
+В системе ровно 4 роли: `guest`, `user`, `company`, `admin`.
 
 ### Уровни пользователей (`user`)
 | Уровень | Кто проходит | Вес отзыва | Подтверждение |
@@ -210,5 +282,13 @@ time_decay_i = 1 / (1 + days_since_review / 180)
 
 ---
 
-## 🔌 7. Публичное API (v1)
-появится
+## 🔌 Публичное API (в разработке)
+
+Планируется разработка REST API для интеграции с внешними системами (агрегаторы, мобильные приложения, аналитические платформы).
+
+### 📋 Запланированные эндпоинты
+
+#### Получить сводку по компании
+
+```http
+GET /api/v1/companies/:id/summary
